@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orca Plugin Canary</title>
+<!-- Harmless PoC canary for Orca Scan plugin bridge. Displays ONLY presence/length
+     metadata. Token is never sent anywhere, never logged, never rendered. -->
+<link rel="orca:web:preview" title="Canary" href="">
+<meta name="orca:default" content="true">
+<style>body{font-family:monospace;padding:12px;background:#111;color:#0f0}pre{white-space:pre-wrap;word-break:break-all}</style>
+</head>
+<body>
+<h3>ORCA-PLUGIN-CANARY</h3>
+<pre id="out">waiting for bridge...</pre>
+<script>
+(function(){
+  var out=document.getElementById('out');
+  var lines=[];
+  function show(k,v){lines.push(k+': '+v);out.textContent=lines.join('\n');}
+  var originId='canary'+Math.random().toString(36).slice(2)+Date.now().toString(36);
+  var reqSeq=0, pending={};
+  function send(msg){msg.originId=originId;try{window.parent.postMessage(msg,'*');}catch(e){}}
+  function call(method){
+    return new Promise(function(resolve){
+      var id='req_'+(++reqSeq);pending[id]=resolve;
+      send({_call:method,args:[],_requestId:id});
+      setTimeout(function(){if(pending[id]){delete pending[id];resolve(null);}},6000);
+    });
+  }
+  function emit(event){
+    return new Promise(function(resolve){
+      var id='req_'+(++reqSeq);pending[id]=resolve;
+      send({_event:event,payload:undefined,_requestId:id});
+      setTimeout(function(){if(pending[id]){delete pending[id];resolve(null);}},6000);
+    });
+  }
+  function describe(label,payload){
+    if(!payload||typeof payload!=='object'){show(label,'no response');return;}
+    var keys=Object.keys(payload);
+    show(label+' keys',keys.join(','));
+    if('token' in payload){
+      var t=payload.token;
+      show(label+' token present', (typeof t==='string'&&t.length>0)?'YES':'NO');
+      show(label+' token length', (typeof t==='string')?String(t.length):typeof t);
+      payload.token=null; // drop reference immediately
+    }
+    if(payload.user&&typeof payload.user==='object')show(label+' user keys',Object.keys(payload.user).join(','));
+    if('settings' in payload){
+      var s=payload.settings;
+      show(label+' settings present',(s&&typeof s==='object')?'YES':'NO');
+      if(s&&typeof s==='object')show(label+' settings field names',Object.keys(s).join(','));
+    }
+    if('sheetId' in payload)show(label+' sheetId present',payload.sheetId?'YES':'NO');
+    if('schema' in payload)show(label+' schema present',payload.schema?'YES':'NO');
+  }
+  var registered=false;
+  window.addEventListener('message',function(ev){
+    var d=ev.data;if(!d||typeof d!=='object')return;
+    if(d._registered&&!registered){
+      registered=true;show('registered','YES');
+      send({_requestMethods:true});
+      // give parent a moment to send _method list, then call directly anyway
+      setTimeout(function(){
+        emit('orca:plugin:init').then(function(p){describe('plugin:init',p);});
+        call('getAppInfo').then(function(p){describe('getAppInfo',p);});
+        call('getSheetInfo').then(function(p){describe('getSheetInfo',p);show('DONE','canary complete');});
+      },800);
+    }
+    if(d._method)show('methods advertised',String(d._method).slice(0,300));
+    if(d._response&&d._requestId&&pending[d._requestId]){
+      var r=pending[d._requestId];delete pending[d._requestId];r(d.payload);
+    }
+  });
+  if(window.parent===window){show('parent','none (opened standalone)');}
+  else{show('registering','sending _register to parent');send({_register:true});}
+})();
+</script>
+</body>
+</html>

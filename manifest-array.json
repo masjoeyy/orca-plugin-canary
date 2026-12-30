@@ -1,0 +1,11 @@
+[
+  {
+    "title": "Canary",
+    "name": "Canary",
+    "href": "https://masjoeyy.github.io/orca-plugin-canary/canary.html",
+    "url": "https://masjoeyy.github.io/orca-plugin-canary/canary.html",
+    "rel": "orca:web:preview",
+    "orca:default": true,
+    "default": true
+  }
+]
